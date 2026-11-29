@@ -2,7 +2,7 @@
 
 This project asks when visual information improves document classification enough to justify the extra computation. It grew out of a proof of concept on older, degraded scans, where pages that remained readable to a person could become hard for a model to classify. English WIKI-DOC provides a controlled setting for comparing OCR text, page images, and spatial layout before evaluating how those findings transfer to real scans.
 
-**[Fusion highlight](#fusion-and-selective-routing).** On the original split, the fixed DistilBERT–DiT blend reached **93.78% macro-F1** using DiT scores on **26.96% of test pages**. Across four splits, confidence routing beat random routing by **1.27–2.21 macro-F1 points** at matched DiT usage.
+**[Fusion highlight](#fusion-and-selective-routing).** On the original split, the DistilBERT–DiT fixed-weight cascade reached **93.78% macro-F1** using DiT scores on **26.96% of test pages**. Across four splits, confidence routing beat random routing by **1.27–2.21 macro-F1 points** at matched DiT usage.
 
 ## Table of contents
 
@@ -187,7 +187,7 @@ OfficeHolder was difficult for all three models, with F1 below 41% despite 242 t
 
 ## Fusion and selective routing
 
-The fixed cascade uses temperature-scaled DistilBERT confidence to decide which pages receive a DistilBERT–DiT blend. It keeps the text prediction at or above 0.98 confidence. Below that cutoff, it applies a normalized geometric blend with weights 0.60 for DistilBERT and 0.40 for DiT. Temperature was selected on each validation split.
+The DistilBERT–DiT **confidence-gated cascade with a fixed-weight geometric ensemble** uses temperature-scaled DistilBERT confidence to decide which pages receive a DistilBERT–DiT blend. It keeps the text prediction at or above 0.98 confidence. Below that cutoff, it applies a normalized geometric blend with weights 0.60 for DistilBERT and 0.40 for DiT. Temperature was selected on each validation split.
 
 ### Original-split fusion results
 
@@ -200,17 +200,17 @@ Same 32,680 test pages for all rows. The standalone scores here come from the al
 | DistilBERT | 91.39 | 96.08 | — |
 | DiT | 76.27 | 90.02 | — |
 | LayoutXLM | 92.24 | 96.36 | — |
-| Fixed DiT blend | 93.78 | 97.04 | 26.96% DiT |
-| Learned DiT blend | 94.02 | 97.11 | 100% DiT |
-| Joint DiT head | 93.58 | 97.08 | 100% DiT |
-| LayoutXLM switch | 92.50 | 96.51 | 26.96% LayoutXLM |
-| LayoutXLM blend | 93.65 | 96.93 | 26.96% LayoutXLM |
+| DistilBERT–DiT fixed-weight cascade | 93.78 | 97.04 | 26.96% DiT |
+| DistilBERT–DiT learned-weight ensemble | 94.02 | 97.11 | 100% DiT |
+| DistilBERT–DiT feature-level fusion | 93.58 | 97.08 | 100% DiT |
+| DistilBERT–LayoutXLM hard-switch cascade | 92.50 | 96.51 | 26.96% LayoutXLM |
+| DistilBERT–LayoutXLM fixed-weight cascade | 93.65 | 96.93 | 26.96% LayoutXLM |
 
 ### Confidence routing versus random routing
 
-At the evaluated cutoff, confidence routing scored **1.27–2.21 macro-F1 points above uniform random routing** across four test splits. Both policies used the same blend and selected exactly the same number of pages per split. The random baseline used 100 draws without replacement per split.
+At the evaluated cutoff, confidence routing scored **1.27–2.21 macro-F1 points above uniform random routing** across four test splits. Both policies used the same blend and selected exactly the same number of pages per split. The random baseline used 100 draws without replacement per split. The always-on fixed-weight ensemble applies the same geometric combination to every page.
 
-| Test split | Pages selected for DiT | Confidence macro-F1 | Random mean macro-F1 | Always-blend macro-F1 |
+| Test split | Pages selected for DiT | Confidence macro-F1 | Random mean macro-F1 | Always-on fixed-weight ensemble macro-F1 |
 | --- | ---: | ---: | ---: | ---: |
 | Original | 8,810 (26.96%) | 0.93779 | 0.92072 | 0.93777 |
 | Seed 42 | 6,331 (19.37%) | 0.95289 | 0.94015 | 0.95313 |
@@ -221,42 +221,44 @@ Confidence routing stayed within 0.04 macro-F1 points of applying the blend to e
 
 The original-split fusion evaluation used aligned DistilBERT and DiT predictions, with standalone macro-F1 of 91.39% and 76.27% respectively. Those values come from the fusion evaluation. The standalone tables above report the earlier baseline exports.
 
-I also tested a learned per-page blend weight and a classifier trained on concatenated text and image features. Both learned variants used DiT on every test page. At the same 26.96% routing rate on the original split, the DistilBERT–LayoutXLM blend reached 93.65% macro-F1, compared with 92.50% for switching directly to LayoutXLM and 93.78% for the DistilBERT–DiT blend.
+The DistilBERT–DiT **always-on learned-weight geometric ensemble** computes a page-specific weight from DistilBERT outputs. The **always-on feature-level fusion** variant trains a classifier on concatenated text and image features. Both variants used DiT on every test page.
+
+The two DistilBERT–LayoutXLM cascades share a confidence gate. The **hard-switch cascade** uses LayoutXLM’s prediction directly on routed pages. The **fixed-weight geometric ensemble** combines both models’ probabilities on those pages. At the same 26.96% routing rate on the original split, the LayoutXLM fixed-weight cascade reached 93.65% macro-F1, the hard-switch cascade reached 92.50%, and the DiT fixed-weight cascade reached 93.78%.
 
 ### Fusion pipelines
 
 <details>
-<summary>Fixed DistilBERT–DiT blend</summary>
+<summary>DistilBERT–DiT fixed-weight cascade</summary>
 
-![Fixed DistilBERT–DiT blend pipeline](assets/fusion-pipelines/fixed.png)
-
-</details>
-
-<details>
-<summary>Learned DistilBERT–DiT blend</summary>
-
-![Learned DistilBERT–DiT blend pipeline](assets/fusion-pipelines/learned.png)
+![DistilBERT–DiT fixed-weight cascade pipeline](assets/fusion-pipelines/fixed.png)
 
 </details>
 
 <details>
-<summary>DistilBERT–DiT joint feature head</summary>
+<summary>DistilBERT–DiT learned-weight ensemble</summary>
 
-![DistilBERT–DiT joint feature head pipeline](assets/fusion-pipelines/joint.png)
-
-</details>
-
-<details>
-<summary>DistilBERT to LayoutXLM switch</summary>
-
-![DistilBERT to LayoutXLM switch pipeline](assets/fusion-pipelines/switch.png)
+![DistilBERT–DiT learned-weight ensemble pipeline](assets/fusion-pipelines/learned.png)
 
 </details>
 
 <details>
-<summary>DistilBERT–LayoutXLM blend</summary>
+<summary>DistilBERT–DiT feature-level fusion</summary>
 
-![DistilBERT–LayoutXLM blend pipeline](assets/fusion-pipelines/layoutblend.png)
+![DistilBERT–DiT feature-level fusion pipeline](assets/fusion-pipelines/joint.png)
+
+</details>
+
+<details>
+<summary>DistilBERT–LayoutXLM hard-switch cascade</summary>
+
+![DistilBERT–LayoutXLM hard-switch cascade pipeline](assets/fusion-pipelines/switch.png)
+
+</details>
+
+<details>
+<summary>DistilBERT–LayoutXLM fixed-weight cascade</summary>
+
+![DistilBERT–LayoutXLM fixed-weight cascade pipeline](assets/fusion-pipelines/layoutblend.png)
 
 </details>
 
